@@ -158,6 +158,25 @@ CHOL_HAMOED = {
 }
 
 
+CANDLE_ORDINALS = ["ראשון", "שני", "שלישי", "רביעי",
+                   "חמישי", "שישי", "שביעי", "שמיני"]
+
+
+def chanukah_event_text(night_h, after_sunset: bool) -> str:
+    """נר חנוכה של הלילה – רק הנר הראשון הוא כניסת החג."""
+    from pyluach import dates as pdates
+
+    first_day = pdates.HebrewDate(night_h.year, 9, 25)   # כ"ה כסלו
+    candle = int(night_h - first_day) + 1
+    ordinal = CANDLE_ORDINALS[candle - 1]
+    tonight = "הלילה" if after_sunset else "הערב"
+    if candle == 1:
+        when = "נכנס עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
+        return f"🕎 חנוכה {when} – {tonight} מדליקים נר ראשון. חנוכה שמח!"
+    return (f"🕎 חנוכה – {tonight} מדליקים נר {ordinal} "
+            f"(החג כבר בעיצומו, לא נכנס {tonight}). חנוכה שמח!")
+
+
 def get_jewish_events_today() -> list[str]:
     """
     אירועי הלוח העברי הרלוונטיים להודעה – *עם* הזמן שבו הם מתרחשים.
@@ -192,9 +211,16 @@ def get_jewish_events_today() -> list[str]:
         # של חול המועד הוצג כאילו החג נכנס הערב. בלי ציון זמן: גם בריצת
         # יום אנחנו כבר בתוך החג (יו"ט ראשון או חול המועד).
         events.append(f"✡️ {chol_hamoed} – מועדים לשמחה!")
+    elif holiday == "חנוכה":
+        # אותה בעיה בחנוכה: pyluach מחזיר "חנוכה" לכל שמונת הימים, וב-7.12.2026
+        # (נר רביעי) ההודעה הכריזה "חנוכה נכנס הערב".
+        events.append(chanukah_event_text(night_h, after_sunset))
     elif holiday and holiday != fast_night:   # צום שחוזר משני המקורות – פעם אחת בלבד
         when = "חל עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
         events.append(f"✡️ {holiday} – {when}")
+    elif not after_sunset and cur_h.holiday(hebrew=True, israel=True) == "חנוכה":
+        # יום ח' של חנוכה: אין נר הערב, אבל אנחנו עדיין בתוך החג
+        events.append("🕎 היום היום האחרון של חנוכה (זאת חנוכה) – הנרות הסתיימו אמש")
 
     # ── צום שכבר בעיצומו (ריצת יום בתוך יום הצום עצמו) ──
     if not after_sunset:

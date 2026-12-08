@@ -91,6 +91,7 @@ VALID_OPENINGS = [
     "בוקר טוב", "צהריים טובים", "ערב טוב", "לילה טוב",
     "שבוע טוב", "מוצאי שבת", "חודש טוב", "מועדים לשמחה",
     "שבוע טוב ומועדים לשמחה", "שבוע טוב וחורף טוב",
+    "חנוכה שמח", "חודש טוב וחנוכה שמח", "שבוע טוב וחנוכה שמח",
 ]
 
 # ── משתני סביבה ──────────────────────────
@@ -139,6 +140,7 @@ def get_jewish_date_info() -> dict:
         "is_last_kiddush_levana": hd == 14,
         "is_erev_rosh_chodesh":   hd == 29,
         "is_chol_hamoed":         (hdate.month, hdate.day) in CHOL_HAMOED,
+        "is_chanukah":            hdate.holiday(hebrew=True, israel=True) == "חנוכה",
         # כ"ג בתשרי – מוצאי שמחת תורה, מתחילים לומר "משיב הרוח"
         "is_motzei_simchat_torah": (hdate.month, hdate.day) == (7, 23),
     }
@@ -1602,6 +1604,15 @@ def motzei_opening(jdate: dict) -> str:
     return "שבוע טוב"
 
 
+def chanukah_opening(is_motzei: bool, jdate: dict) -> str:
+    """ברכת הפתיחה בחנוכה – גם בראש חודש טבת ובמוצאי שבת שבתוכו."""
+    if is_motzei:
+        return "שבוע טוב וחנוכה שמח"
+    if jdate.get("is_rosh_chodesh", False):
+        return "חודש טוב וחנוכה שמח"
+    return "חנוכה שמח"
+
+
 def fix_opening(message: str, payload: dict) -> str:
     now       = datetime.now(ISRAEL_TZ)
     now_hour  = now.hour
@@ -1610,6 +1621,8 @@ def fix_opening(message: str, payload: dict) -> str:
 
     if jdate.get("is_chol_hamoed", False):
         correct = chol_hamoed_opening(is_motzei, now)
+    elif jdate.get("is_chanukah", False):
+        correct = chanukah_opening(is_motzei, jdate)
     elif is_motzei:
         correct = motzei_opening(jdate)
     elif jdate.get("is_rosh_chodesh", False):

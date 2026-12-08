@@ -91,6 +91,7 @@ VALID_OPENINGS = [
     "בוקר טוב", "צהריים טובים", "ערב טוב", "לילה טוב",
     "שבוע טוב", "מוצאי שבת", "חודש טוב", "מועדים לשמחה",
     "שבוע טוב ומועדים לשמחה", "שבוע טוב וחורף טוב",
+    "חנוכה שמח", "חודש טוב וחנוכה שמח", "שבוע טוב וחנוכה שמח",
 ]
 
 # ── משתני סביבה ──────────────────────────
@@ -139,6 +140,7 @@ def get_jewish_date_info() -> dict:
         "is_last_kiddush_levana": hd == 14,
         "is_erev_rosh_chodesh":   hd == 29,
         "is_chol_hamoed":         (hdate.month, hdate.day) in CHOL_HAMOED,
+        "is_chanukah":            hdate.holiday(hebrew=True, israel=True) == "חנוכה",
         # כ"ג בתשרי – מוצאי שמחת תורה, מתחילים לומר "משיב הרוח"
         "is_motzei_simchat_torah": (hdate.month, hdate.day) == (7, 23),
     }
@@ -156,6 +158,25 @@ CHOL_HAMOED = {
     (7, 21): "הושענא רבה (חול המועד סוכות)",
     **{(1, d): "חול המועד פסח" for d in range(16, 21)},
 }
+
+
+CANDLE_ORDINALS = ["ראשון", "שני", "שלישי", "רביעי",
+                   "חמישי", "שישי", "שביעי", "שמיני"]
+
+
+def chanukah_event_text(night_h, after_sunset: bool) -> str:
+    """נר חנוכה של הלילה – רק הנר הראשון הוא כניסת החג."""
+    from pyluach import dates as pdates
+
+    first_day = pdates.HebrewDate(night_h.year, 9, 25)   # כ"ה כסלו
+    candle = int(night_h - first_day) + 1
+    ordinal = CANDLE_ORDINALS[candle - 1]
+    tonight = "הלילה" if after_sunset else "הערב"
+    if candle == 1:
+        when = "נכנס עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
+        return f"🕎 חנוכה {when} – {tonight} מדליקים נר ראשון. חנוכה שמח!"
+    return (f"🕎 חנוכה – {tonight} מדליקים נר {ordinal} "
+            f"(החג כבר בעיצומו, לא נכנס {tonight}). חנוכה שמח!")
 
 
 def get_jewish_events_today() -> list[str]:
@@ -192,9 +213,16 @@ def get_jewish_events_today() -> list[str]:
         # של חול המועד הוצג כאילו החג נכנס הערב. בלי ציון זמן: גם בריצת
         # יום אנחנו כבר בתוך החג (יו"ט ראשון או חול המועד).
         events.append(f"✡️ {chol_hamoed} – מועדים לשמחה!")
+    elif holiday == "חנוכה":
+        # אותה בעיה בחנוכה: pyluach מחזיר "חנוכה" לכל שמונת הימים, וב-7.12.2026
+        # (נר רביעי) ההודעה הכריזה "חנוכה נכנס הערב".
+        events.append(chanukah_event_text(night_h, after_sunset))
     elif holiday and holiday != fast_night:   # צום שחוזר משני המקורות – פעם אחת בלבד
         when = "חל עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
         events.append(f"✡️ {holiday} – {when}")
+    elif not after_sunset and cur_h.holiday(hebrew=True, israel=True) == "חנוכה":
+        # יום ח' של חנוכה: אין נר הערב, אבל אנחנו עדיין בתוך החג
+        events.append("🕎 היום היום האחרון של חנוכה (זאת חנוכה) – הנרות הסתיימו אמש")
 
     # ── צום שכבר בעיצומו (ריצת יום בתוך יום הצום עצמו) ──
     if not after_sunset:
@@ -228,8 +256,18 @@ def get_jewish_events_today() -> list[str]:
             rc_month = next_month.month_name(hebrew=True)
         else:
             rc_month = night_h.month_name(hebrew=True)
-        when = "חל עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
-        events.append(f"🌑 ראש חודש {rc_month} – {when}, חודש טוב!")
+        # ראש חודש דו-יומי (ל' + א'): ביום ל' עצמו ראש החודש כבר בעיצומו,
+        # ובערב מתחיל רק היום השני – לא "נכנס הערב".
+        if night_h.day == 30:
+            text = (f"א׳ דראש חודש {rc_month}" if after_sunset else
+                    f"הערב א׳ דראש חודש {rc_month}")
+        elif today_h.day == 30:
+            text = (f"ב׳ דראש חודש {rc_month}" if after_sunset else
+                    f"היום א׳ דראש חודש {rc_month}, והערב ב׳ דראש חודש")
+        else:
+            when = "חל עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
+            text = f"ראש חודש {rc_month} – {when}"
+        events.append(f"🌑 {text}, חודש טוב!")
 
     return events
 
@@ -1576,6 +1614,15 @@ def motzei_opening(jdate: dict) -> str:
     return "שבוע טוב"
 
 
+def chanukah_opening(is_motzei: bool, jdate: dict) -> str:
+    """ברכת הפתיחה בחנוכה – גם בראש חודש טבת ובמוצאי שבת שבתוכו."""
+    if is_motzei:
+        return "שבוע טוב וחנוכה שמח"
+    if jdate.get("is_rosh_chodesh", False):
+        return "חודש טוב וחנוכה שמח"
+    return "חנוכה שמח"
+
+
 def fix_opening(message: str, payload: dict) -> str:
     now       = datetime.now(ISRAEL_TZ)
     now_hour  = now.hour
@@ -1584,6 +1631,8 @@ def fix_opening(message: str, payload: dict) -> str:
 
     if jdate.get("is_chol_hamoed", False):
         correct = chol_hamoed_opening(is_motzei, now)
+    elif jdate.get("is_chanukah", False):
+        correct = chanukah_opening(is_motzei, jdate)
     elif is_motzei:
         correct = motzei_opening(jdate)
     elif jdate.get("is_rosh_chodesh", False):

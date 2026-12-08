@@ -259,14 +259,15 @@ def get_jewish_events_today() -> list[str]:
         # ראש חודש דו-יומי (ל' + א'): ביום ל' עצמו ראש החודש כבר בעיצומו,
         # ובערב מתחיל רק היום השני – לא "נכנס הערב".
         if night_h.day == 30:
-            when = ("חל עכשיו – היום הראשון מתוך שניים" if after_sunset else
-                    "נכנס הערב עם השקיעה ונמשך יומיים")
+            text = (f"ראש חודש {rc_month} (יומיים)" if after_sunset else
+                    f"ראש חודש {rc_month} מתחיל הערב, יומיים")
         elif today_h.day == 30:
-            when = ("היום השני חל עכשיו" if after_sunset else
-                    "היום הראשון בעיצומו, והערב מתחיל היום השני")
+            text = (f"ראש חודש {rc_month}, יום שני" if after_sunset else
+                    f"היום ומחר ראש חודש {rc_month}")
         else:
             when = "חל עכשיו" if after_sunset else "נכנס הערב עם השקיעה"
-        events.append(f"🌑 ראש חודש {rc_month} – {when}, חודש טוב!")
+            text = f"ראש חודש {rc_month} – {when}"
+        events.append(f"🌑 {text}, חודש טוב!")
 
     return events
 

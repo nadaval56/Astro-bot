@@ -2319,6 +2319,13 @@ def _title_matches(eng_title: str, pattern: str) -> bool:
     return re.match(r"\s*[IVX]+\b", rest) is None
 
 
+def is_second_day_rosh_chodesh(d: date) -> bool:
+    """א' בחודש שאחרי ל' – היום השני של ראש חודש דו-יומי."""
+    from pyluach import dates as pdates
+    h = pdates.HebrewDate.from_pydate(d)
+    return h.day == 1 and pdates.HebrewDate.from_pydate(d - timedelta(days=1)).day == 30
+
+
 def build_upcoming_text(now: datetime, is_motzei: bool = False,
                        history: dict | None = None) -> str:
     today = now.date()
@@ -2379,6 +2386,10 @@ def build_upcoming_text(now: datetime, is_motzei: bool = False,
                     continue
                 cat = item.get("category", "")
                 if cat not in {"holiday", "roshchodesh"}:
+                    continue
+                if cat == "roshchodesh" and is_second_day_rosh_chodesh(item_date):
+                    # hebcal מחזיר את שני ימי ר"ח. ב-10.12.2026 (א' דר"ח) היום
+                    # השני הופיע בתוספת כ"הערב ראש חודש טבת".
                     continue
 
                 eng_title = item.get("title", "")

@@ -35,6 +35,13 @@ def main() -> None:
         got = m(title, pattern)
         r.check(f"{title!r} ~ {pattern!r}", str(got), str(want))
 
+    # ר"ח דו-יומי: רק היום הראשון נכנס לתוספת "השבוע"
+    from datetime import date
+    two = S.is_second_day_rosh_chodesh
+    r.check("11.12.2026 (א' טבת אחרי ל' כסלו) – יום שני של ר\"ח", str(two(date(2026, 12, 11))), "True")
+    r.check("10.12.2026 (ל' כסלו) – יום ראשון", str(two(date(2026, 12, 10))), "False")
+    r.check("9.1.2027 (א' שבט, ר\"ח חד-יומי) – לא יום שני", str(two(date(2027, 1, 9))), "False")
+
     r.done()
 
 

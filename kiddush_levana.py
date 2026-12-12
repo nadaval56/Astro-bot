@@ -44,14 +44,30 @@ def _parse_date(s: str) -> date:
 
 def _evening_of(dt: datetime) -> date:
     """
-    מחזיר את התאריך הלועזי שבערבו מתחיל הלילה.
-    אם השעה >= 20 → הערב כבר התחיל → אותו יום.
-    אם השעה < 20 → הלילה הזה התחיל אתמול בערב → יום קודם.
+    מחזיר את התאריך הלועזי שבערבו מתחיל הלילה הראשון שאחרי הפתיחה.
+    פתיחה לפני עלות השחר (< 05:00) נופלת בתוך הלילה שהתחיל אתמול בערב.
+    כל פתיחה אחרת – הלילה הראשון הוא ערב אותו יום.
+
+    (סף קודם של 20:00 הקדים לילה שלם כל פתיחה ביום: פתיחה בשבת 12.12.2026
+    בשעה 17:11 הוכרזה כ"הלילה" כבר ביום שישי – בליל שבת, לפני הפתיחה.)
     """
-    if dt.hour >= 20:
-        return dt.date()
-    else:
+    if dt.hour < 5:
         return dt.date() - timedelta(days=1)
+    return dt.date()
+
+
+def _no_kl_night(d: date) -> Optional[str]:
+    """האם בערב d נכנסת שבת או יו"ט – אז לא מקדשים את הלבנה באותו לילה.
+
+    מחזיר "שבת"/"החג" כשאסור, אחרת None.
+    """
+    if d.weekday() == 4:
+        return "שבת"
+    from pyluach import dates as pdates
+    night_h = pdates.HebrewDate.from_pydate(d) + 1
+    if night_h.festival(israel=True, include_working_days=False):
+        return "החג"
+    return None
 
 
 def _find_entry(today: date) -> Optional[dict]:
@@ -68,6 +84,20 @@ def get_kiddush_levana_text(now: Optional[datetime] = None) -> Optional[str]:
         now = datetime.now(ISRAEL_TZ)
 
     today = now.date()
+    blocked = _no_kl_night(today)
+    text = _text_for_evening(today)
+    if blocked:
+        # ליל שבת/חג: מה שהיה נאמר "הלילה" עובר למוצאי שבת/החג
+        if text:
+            text = text.replace("אפשר לומר הלילה", f"אפשר ממוצאי {blocked} (לא בליל {blocked})")
+        return text
+    if text is None and _no_kl_night(today - timedelta(days=1)):
+        # מוצאי שבת/חג: ההודעה שנדחתה מאתמול
+        text = _text_for_evening(today - timedelta(days=1))
+    return text
+
+
+def _text_for_evening(today: date) -> Optional[str]:
     entry = _find_entry(today)
     if entry is None:
         return None
@@ -75,6 +105,9 @@ def get_kiddush_levana_text(now: Optional[datetime] = None) -> Optional[str]:
     ash_evening = _evening_of(_parse_dt(entry["ashkenaz_open"]))
     sep_evening = _evening_of(_parse_dt(entry["sephardic_open"]))
     last_date   = _parse_date(entry["last_night"])
+    # הלילה האחרון שבו באמת אפשר לברך – לא ליל שבת/חג
+    while last_date > ash_evening and _no_kl_night(last_date):
+        last_date -= timedelta(days=1)
 
     sep_display = _parse_dt(entry["sephardic_open"]).date()
     sep_night   = f"ליל {sep_display.strftime('%d/%m')}"

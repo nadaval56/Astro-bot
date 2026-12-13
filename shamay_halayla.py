@@ -1680,8 +1680,11 @@ def fix_date_line(message: str, payload: dict) -> str:
     if len(lines) < 1:
         return message
 
+    # שורת תאריך גם כשהמודל עטף אותה בהדגשה/סימני כיווניות – ב-13.12.2026
+    # "*13.12.2026 | ג׳ טבת*" לא זוהתה, ונשלחו שתי שורות תאריך.
     date_pattern = re.compile(r'^\d{1,2}\.\d{1,2}\.\d{4}\s*\|')
-    filtered = [l for l in lines if not date_pattern.match(l.strip())]
+    filtered = [l for l in lines
+                if not date_pattern.match(l.strip().strip("*_~\u200e\u200f ").strip())]
 
     if len(filtered) >= 1:
         filtered.insert(1, correct_date)
@@ -2825,6 +2828,9 @@ def main():
 
     print("✍️ מגיה עברית...")
     message = proofread_hebrew(message)
+    # הבקרה וההגהה כותבות מחדש את ההודעה – מוודאים שוב פתיחה ותאריך
+    message = fix_opening(message, payload)
+    message = fix_date_line(message, payload)
 
     print("🔧 מסיר חתימה (אם Opus הוסיף)...")
     message = strip_closing_line(message)
